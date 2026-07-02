@@ -1,0 +1,66 @@
+name: Roblox CI/CD
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install Python dependencies
+        run: |
+          pip install requests python-dotenv
+
+      - name: Setup Rojo
+        uses: rojo-rbx/setup-rojo@v7
+        with:
+          version: 7.7.0
+
+      - name: Setup Luau
+        uses: luau-lang/setup-luau@v1
+
+      - name: Luau Syntax Check
+        run: |
+          luau-analyze src
+
+      - name: Build .rbxl with Rojo
+        run: |
+          rojo build default.project.json -o MyFirstAIGame.rbxl
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RobloxBuild
+          path: MyFirstAIGame.rbxl
+
+      - name: Publish to Roblox (Open Cloud)
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          python .github/scripts/publish.py
+
+      - name: Notify Discord (Success)
+        if: success()
+        run: |
+          curl -H "Content-Type: application/json" -d '{"content": "✅ Publish succeeded!"}' ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+      - name: Notify Discord (Failure)
+        if: failure()
+        run: |
+          curl -H "Content-Type: application/json" -d '{"content": "❌ Publish failed!"}' ${{ secrets.DISCORD_WEBHOOK_URL }}
